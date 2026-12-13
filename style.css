@@ -874,3 +874,27 @@ body:has(.install-banner) footer{padding-bottom:120px}
 .ft-actions .ft-primary,.ft-actions button:only-child{grid-column:1/-1;background:#17645e;color:white}
 .ft-actions .ft-link{background:#d6e4da}
 @media (max-height:520px) and (orientation:landscape){.ft-game{max-width:none;grid-template: auto minmax(0,1fr)/minmax(0,1fr) minmax(260px,1fr)}.ft-strip{grid-column:1/-1}.ft-console{align-content:start;border-top:0;border-left:3px solid #173b3c}}
+
+.ft-game.ft-rework{grid-template-rows:auto auto minmax(0,1fr) auto;max-width:680px}
+.ft-rework .ft-strip span{margin-left:auto}
+.ft-rework .ft-sound{display:grid;place-items:center;min-width:42px;height:36px;margin:-4px -6px -4px 0;padding:0;border:1px solid #6b8f82;background:#254e4a;border-radius:6px;color:#fff4d1;font-size:17px}
+.ft-meters{padding:6px 10px;background:#ffe4a3;color:#4d3529;text-align:center;font:700 clamp(10px,3vw,13px)/1.3 monospace}
+.ft-rework .ft-room,.ft-rework .ft-counter{background-size:100% 100%}
+.ft-rework .ft-visitor{inset:5% 11% 22%}
+.ft-ticket{position:absolute;top:3%;right:15%;min-width:16%;text-align:center;background:#2c2526;color:#ff7968;border:3px solid #8a6652;border-radius:3px;box-shadow:2px 2px #553829;font:800 clamp(16px,5vw,25px)/1.3 monospace}
+.ft-ticket:empty{display:none}
+.ft-paper{pointer-events:none;position:absolute;z-index:2;top:52%;left:50%;transform:translateX(-50%) rotate(-12deg);opacity:0;color:#912919;background:#fff0c8;border:4px double currentColor;border-radius:4px;box-shadow:3px 4px #213a3a77;white-space:nowrap;padding:7px 12px;font:900 clamp(14px,4vw,25px)/1 monospace}
+.ft-props{position:absolute;bottom:2%;left:2%;right:2%;display:flex;justify-content:space-between;gap:4px}
+.ft-props[hidden]{display:none}
+.ft-props button{padding:3px 7px;min-height:44px;margin:0;color:#ffedc5;background:#254844;border:2px solid #fae7ad;border-radius:6px;box-shadow:2px 2px #49372199;font:700 12px/1.1 monospace}
+.ft-props button:disabled{opacity:.42}
+.ft-rework .ft-actions{grid-template-columns:1fr}
+.ft-rework .ft-actions button{text-align:left;padding:7px 12px}
+.ft-rework .ft-actions .ft-primary{text-align:center}
+.ft-rework .ft-bubble p{line-height:1.28}
+.ft-rework .ft-chaotic .ft-ticket{color:#ffe78e;box-shadow:0 0 16px 3px #f16f28}
+.ft-rework .ft-chaotic{filter:hue-rotate(10deg)}
+@media (max-height:520px) and (orientation:landscape){
+ .ft-game.ft-rework{max-width:none;grid-template:auto auto minmax(0,1fr)/minmax(0,1fr) minmax(260px,1fr)}
+ .ft-meters{grid-column:1/-1}
+}

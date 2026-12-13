@@ -1,4 +1,8 @@
-import {visitors} from './france-travail-cases.js';
+import {cast, cases, officeRules, interruptions} from './france-travail-cases.js';
+import {deskAudio} from './france-travail-audio.js';
+
+const SHIFT_SIZE = 5;
+const METER_LABELS = {people:'Entraide', agency:'Stats', chaos:'Chaos'};
 
 function shuffle(items) {
   const result = items.slice();
@@ -9,133 +13,199 @@ function shuffle(items) {
   return result;
 }
 
-// Keep each visitor's three stories in rotation between shifts.
-function nextStory(index) {
-  const key = 'ft-guichet-' + index;
-  let queue;
-  try { queue = JSON.parse(localStorage.getItem(key)); } catch {}
-  if (!Array.isArray(queue) || !queue.length || !queue.every(n => [0,1,2].includes(n))) queue = shuffle([0,1,2]);
-  const next = queue.pop();
-  try { localStorage.setItem(key, JSON.stringify(queue)); } catch {}
-  return next;
+function read(key) {
+  try { return JSON.parse(localStorage.getItem('ft-v2-' + key)); } catch { return null; }
+}
+
+function save(key, value) {
+  try { localStorage.setItem('ft-v2-' + key, JSON.stringify(value)); } catch {}
 }
 
 export function franceTravail(c) {
   const root = document.createElement('section');
-  root.className = 'ft-game';
-  root.innerHTML = `<header class="ft-strip"><b>GUICHET 08</b><span></span></header>
+  root.className = 'ft-game ft-rework';
+  root.innerHTML = `<header class="ft-strip">
+      <b>GUICHET 08</b><span></span><button class="ft-sound" type="button" aria-label="Ambiance sonore" aria-pressed="false">🔇</button>
+    </header>
+    <div class="ft-meters"></div>
     <div class="ft-room" aria-label="Vue depuis le bureau du conseiller">
-      <div class="ft-visitor"></div><div class="ft-counter"></div>
+      <div class="ft-visitor" hidden></div><div class="ft-counter"></div>
+      <div class="ft-ticket"></div><div class="ft-paper">VISÉ</div>
+      <div class="ft-props" hidden>
+        <button type="button" data-prop="fax">▤ Fax</button>
+        <button type="button" data-prop="phone">☎ Standard</button>
+        <button type="button" data-prop="coffee">☕ Café</button>
+      </div>
     </div>
-    <div class="ft-console"><div class="ft-bubble" aria-live="polite"><strong></strong><p></p></div>
-    <div class="ft-actions"></div></div>`;
+    <div class="ft-console">
+      <div class="ft-bubble" aria-live="polite"><strong></strong><p></p></div>
+      <div class="ft-actions"></div>
+    </div>`;
   c.board.append(root);
   const el = selector => root.querySelector(selector);
-  const queue = shuffle(visitors.map((_, i) => i)).slice(0,5);
-  let turn = -1, points = 0, calls = 2, streak = 0, matched = 0;
-  let person, story, answer, choices, used, clue, routing;
-  let actions = [];
-  function panel(speaker, message, buttons) {
+  const allIds = cases.map((_, i) => i);
+  let deck = read('deck');
+  if (!Array.isArray(deck) || deck.some(n => !allIds.includes(n))) deck = [];
+  if (deck.length < SHIFT_SIZE) deck.push(...shuffle(allIds.filter(n => !deck.includes(n))));
+  const rule = shuffle(officeRules)[0];
+  const incident = shuffle(interruptions)[0];
+  const meters = {people:0, agency:0, chaos:0};
+  const sound = deskAudio(c, rule[2]);
+  let audioOverride = read('sound');
+  let turn = 0, points = 0, started = false, faxUsed = false, coffeeUsed = false, phoneUsed = false;
+  let appointment, previousVisitor, actions = [], pendingCallback;
+  const gain = type => audioOverride === null ? c.volume(type) : audioOverride ? .7 : 0;
+  const fx = name => sound.effect(name, gain('sfx'));
+  const signed = n => n > 0 ? '+' + n : String(n);
+  function showSound() {
+    const enabled = !!(gain('music') || gain('sfx'));
+    el('.ft-sound').textContent = enabled ? '🔊' : '🔇';
+    el('.ft-sound').setAttribute('aria-pressed', enabled);
+  }
+  function animate(selector, frames, options) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const target = el(selector);
+    target.getAnimations().forEach(a => a.cancel());
+    target.animate(frames, options);
+  }
+  function panel(speaker, message, buttons, props = false) {
     el('.ft-bubble strong').textContent = speaker;
     el('.ft-bubble p').textContent = message;
     el('.ft-actions').replaceChildren();
     actions = buttons.map(([label, fn, kind], i) => {
-      const b = document.createElement('button');
-      b.textContent = label;
-      if (kind) b.className = kind;
-      b.dataset.action = i;
-      el('.ft-actions').append(b);
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = label;
+      if (kind) button.className = kind;
+      button.dataset.action = i;
+      el('.ft-actions').append(button);
       return fn;
     });
     el('.ft-console').scrollTop = 0;
-    el('.ft-strip span').textContent = (turn < 0 ? 'Prise de poste' : 'Ticket ' + (turn + 1) + '/5') + '  ·  ' + points + ' pts';
+    el('.ft-props').hidden = !props;
+    el('[data-prop="fax"]').disabled = faxUsed;
+    el('[data-prop="coffee"]').disabled = coffeeUsed;
+    el('[data-prop="phone"]').disabled = phoneUsed;
+    el('.ft-room').classList.toggle('ft-chaotic', meters.chaos >= 8);
+    el('.ft-strip span').textContent = turn ? 'Ticket ' + turn + '/' + SHIFT_SIZE : 'Prise de poste';
+    el('.ft-meters').textContent = Object.entries(meters).map(([k,v]) => METER_LABELS[k] + ' ' + signed(v)).join('  ·  ');
+    animate('.ft-bubble', [{opacity:.65,translate:'0 4px'},{opacity:1,translate:'0 0'}],{duration:135});
   }
-  c.listen(root, 'click', e => {
-    const button = e.target.closest('button[data-action]');
-    if (button && root.contains(button)) actions[Number(button.dataset.action)]?.();
-  });
+  function apply(people, agency, chaos) {
+    meters.people += people;
+    meters.agency += agency;
+    meters.chaos += chaos;
+    points += Math.max(0, people, agency, chaos) * 25;
+    c.score(points, false);
+  }
   function next() {
     turn++;
-    const index = queue[turn];
-    person = visitors[index];
-    answer = nextStory(index);
-    story = person.briefs[answer];
-    choices = shuffle([0,1,2]);
-    used = new Set();
-    clue = '';
+    const alternative = deck.findIndex(id => cases[id][0] !== previousVisitor);
+    const [visitor, line, choices] = cases[deck.splice(Math.max(0, alternative), 1)[0]];
+    previousVisitor = visitor;
+    save('deck', deck);
+    appointment = {name:cast[visitor], line, choices:shuffle(choices)};
     const sprite = el('.ft-visitor');
+    sprite.style.backgroundImage = 'url(ft-visitor-' + visitor + '.png)';
     sprite.hidden = false;
-    sprite.style.backgroundImage = 'url(ft-visitor-' + index + '.png)';
-    sprite.getAnimations().forEach(a => a.cancel());
-    if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
-      sprite.animate([{opacity:0,translate:'12% 0'},{opacity:1,translate:'0 0'}],{duration:240});
+    el('.ft-ticket').textContent = String(7 + turn).padStart(2, '0');
+    animate('.ft-visitor', [{opacity:0,translate:'32% 5%'},{opacity:1,translate:'-3% 0',offset:.8},{opacity:1,translate:'0 0'}],{duration:300,easing:'ease-out'});
+    fx('door');
     interview();
   }
-  function inspect(type) {
-    used.add(type);
-    if (type === 'call') calls--;
-    clue = story[type === 'call' ? 2 : 1];
-    panel(type === 'call' ? '☎ Ancien employeur' : '▤ Extrait du CV', clue, [['Revenir au rendez-vous', interview]]);
-  }
   function interview() {
-    const buttons = [['Ouvrir les offres  ›', offers, 'ft-primary']];
-    if (!used.has('cv')) buttons.push(['▤  Lire le CV', () => inspect('cv')]);
-    if (calls && !used.has('call')) buttons.push(['☎  Appeler (' + calls + ')', () => inspect('call')]);
-    panel(person.name + ' · ' + person.role, story[0], buttons);
+    panel(appointment.name, appointment.line, appointment.choices.map(choice => [choice[0], () => decide(choice)]), true);
   }
-  function offers() {
-    panel('Bourse aux emplois', clue || 'Trois postes vacants. Où envoyez-vous ' + person.name + ' ?', [
-      ...choices.map(n => [person.jobs[n], () => decide(n)]), ['‹  Retour au bureau', interview, 'ft-link']
+  function decide([label, reaction, people, agency, chaos]) {
+    apply(people, agency, chaos);
+    fx('stamp');
+    const stamp = el('.ft-paper');
+    stamp.textContent = chaos ? 'HORS PROCÉDURE' : agency > 0 ? 'ARCHIVÉ' : 'ACCORDÉ';
+    animate('.ft-paper', [{opacity:0,scale:2},{opacity:1,scale:1,offset:.21},{opacity:1,scale:1,offset:.65},{opacity:0,scale:1}],{duration:830});
+    animate('.ft-visitor', [{translate:'0 0'},{translate:chaos ? '5% -5%' : '0 -2%'},{translate:'0 0'}],{duration:240});
+    if (chaos >= 2 && !pendingCallback) pendingCallback = {label, after: turn + 1};
+    const continuation = turn === SHIFT_SIZE ? finish : next;
+    const callbackDue = pendingCallback && pendingCallback.after <= turn;
+    const ringDue = turn === 3 && !phoneUsed;
+    panel(appointment.name, reaction, [[callbackDue ? 'Lire le message de la cheffe' : ringDue ? 'Décrocher le standard' : turn === SHIFT_SIZE ? 'Fermer le guichet' : 'Appeler le ticket suivant',
+      callbackDue ? () => callback(ringDue ? () => phone(next) : continuation) : ringDue ? () => phone(next) : continuation, 'ft-primary']]);
+    if (ringDue && !callbackDue) fx('ring');
+  }
+  function callback(continuation) {
+    const {label} = pendingCallback;
+    pendingCallback = null;
+    const replies = [
+      ['Assumer par écrit', 'Merci. Votre mail a été transféré à « Tout le monde sauf vous ».',0,-1,1],
+      ['Mettre la cheffe en copie', 'Ah. Visiblement, c’était moi à l’origine du projet. Beau travail, donc.',0,1,0]
+    ];
+    fx('fax');
+    panel('Message de la cheffe', 'Je retrouve « ' + label + ' » dans le journal d’activité. Qui a autorisé ça ? Répondez avant que le siège demande à qui je l’ai demandé.', replies.map(([text, answer, p, a, x]) => [text, () => {
+      apply(p,a,x);
+      panel('Message de la cheffe',answer,[['Continuer',continuation,'ft-primary']]);
+    }]));
+  }
+  function phone(continuation) {
+    phoneUsed = true;
+    fx('ring');
+    const [speaker, line, choices] = incident;
+    panel(speaker, line, shuffle(choices).map(([label, reply, p, a, x]) => [label, () => {
+      apply(p,a,x);
+      fx('talk');
+      panel(speaker, reply, [['Raccrocher', continuation, 'ft-primary']]);
+    }]));
+  }
+  function fax() {
+    faxUsed = true;
+    fx('fax');
+    panel('Fax de la direction', 'La consigne du jour a été envoyée en 47 exemplaires. « ' + rule[1] + ' »', [
+      ['Déchirer les 46 copies', () => { apply(0,0,1); interview(); }],
+      ['Classer le tout sous « urgent »', () => { apply(0,1,0); interview(); }]
     ]);
   }
-  function decide(n) {
-    const success = n === answer;
-    streak = success ? streak + 1 : 0;
-    const gain = success ? 100 + (used.size ? 0 : 25) + (streak - 1) * 10 : 0;
-    if (success) matched++;
-    points += gain;
-    c.score(points, false);
-    c.tone(success);
-    const text = success ? person.reactions[n] : '« ' + person.jobs[n] + ' ? Je venais pour le poste de ' + person.jobs[answer].toLowerCase() + '… »';
-    const done = turn === queue.length - 1;
-    panel((success ? 'PLACEMENT VALIDÉ  +' + gain : 'DOSSIER RETOURNÉ') + ' · ' + person.name, text,
-      [[done ? 'Fermer le guichet' : turn === 1 ? '☎  Décrocher le standard' : turn === 3 ? '▤  Vider la bannette' : 'Appeler le ticket suivant  ›',
-        done ? finish : turn === 1 ? phone : turn === 3 ? stamp : next, 'ft-primary']]);
-  }
-  function incidentResult(ok, text) {
-    if (ok) points += 40;
-    c.score(points, false);
-    c.tone(ok);
-    panel(ok ? 'SERVICE RENDU  +40' : 'NOTE DE SERVICE', text, [['Appeler le ticket suivant  ›', next, 'ft-primary']]);
-  }
-  function phone() {
-    el('.ft-visitor').hidden = true;
-    const services = shuffle(['Solde des congés', 'Maintenance', 'Objets trouvés']);
-    const requests = {'Solde des congés':'Mon jour de RTT a lui-même posé un RTT. Je parle à qui ?',Maintenance:'Le distributeur rend la monnaie en rondelles de carotte. Envoyez quelqu’un.', 'Objets trouvés':'Quelqu’un a laissé une jambe de mannequin dans la salle d’attente. Elle a pris un ticket.'};
-    const lines = shuffle([12,24,36]);
-    routing = Math.floor(Math.random()*services.length);
-    panel('☎ Standard · appel entrant', requests[services[routing]], [['Consulter l’annuaire', () => {
-      panel('Annuaire du standard', services.map((s,i) => s + ' → ' + lines[i]).join('   /   '), [['Composer le poste', () => {
-        panel('Transfert d’appel', requests[services[routing]], lines.map((line,i) => ['Poste ' + line, () => incidentResult(i === routing, i === routing ? 'Transfert réussi. Votre correspondant est premier dans une file de un.' : 'Le standard vous a retransféré votre propre appel. Belle boucle.')]));
-      }]]);
-    }]]);
-  }
-  function stamp() {
-    el('.ft-visitor').hidden = true;
-    const slips = [
-      ['Un dossier complet arrive en deux exemplaires. « Un original suffit », précise la note.', 'Doublon', 'Le deuxième exemplaire peut enfin partir à la retraite.'],
-      ['Le formulaire de présence porte une signature à l’encre invisible. La note exige une trace lisible.', 'À compléter', 'Le stylo invisible vient de recevoir un avertissement oral.'],
-      ['Toutes les cases sont cochées, même « Je confirme avoir vu cette case ». Un seul exemplaire.', 'Validé', 'Le dossier est complet. Le service informatique enquête sur cette anomalie.']
-    ];
-    const [memo, target, reply] = shuffle(slips)[0];
-    panel('Bannette urgente · choisir un tampon', memo, shuffle(['Doublon','À compléter','Validé']).map(label => [label, () => incidentResult(label === target, label === target ? reply : 'Le service qualité a ajouté un formulaire pour annuler votre tampon.')]));
+  function coffee() {
+    coffeeUsed = true;
+    fx('coffee');
+    animate('.ft-room', [{filter:'none'},{filter:'sepia(.75) brightness(1.2)'},{filter:'none'}],{duration:470});
+    panel('Distributeur', 'Café tiède. Gobelet déjà signé. Tu trouves une pièce au fond : le distributeur verse enfin une prime.',
+      [['Mettre la pièce dans la caisse', () => { apply(0,1,0); interview(); }],
+       ['L’offrir à la salle d’attente', () => { apply(1,0,0); interview(); }]]);
   }
   function finish() {
-    const rank = matched === 5 ? 'Légende du guichet' : matched >= 3 ? 'Titulaire du tampon' : 'Stagiaire du mois';
-    c.finish(matched >= 3, points, rank + ' ! ' + matched + '/5 placements réussis · ' + points + ' points.');
+    const hit = meters[rule[2]] >= rule[3];
+    if (hit) points += 100;
+    fx('end');
+    const ending = meters.chaos >= 8 ? 'La direction condamne le bâtiment et promeut le parking.'
+      : meters.people >= 6 ? 'Des gens te remercient. La direction ouvre une enquête pour comprendre pourquoi.'
+      : meters.agency >= 5 ? 'Tu es promue responsable des chiffres. On te retire l’accès aux chiffres.'
+      : 'Demain, le même bureau. Quelqu’un a laissé une fiche de poste sous ta chaise.';
+    c.finish(hit, points, ending + '\n' + (hit ? 'Objectif du jour atteint (+100).' : 'Objectif du jour raté.') + ' ' + points + ' pts.');
   }
-  el('.ft-visitor').hidden = true;
-  panel('Note de la cheffe', 'Cinq tickets à traiter avant la fermeture. Trouvez un poste à chacun. Vous avez leurs CV et deux coups de fil. Placer sans indice rapporte 25 points de plus.',
-    [['Ouvrir le guichet  ›', next, 'ft-primary']]);
-  return {destroy: () => root.remove()};
+  c.listen(root, 'click', e => {
+    const button = e.target.closest('button');
+    if (!button || !root.contains(button)) return;
+    if (button === el('.ft-sound')) {
+      audioOverride = !(gain('music') || gain('sfx'));
+      save('sound',audioOverride);
+      sound.stop();
+      showSound();
+      fx('talk');
+      return;
+    }
+    if (button.dataset.action !== undefined) {
+      fx('talk');
+      actions[Number(button.dataset.action)]?.();
+    }
+    if (button.dataset.prop === 'fax' && !faxUsed) fax();
+    if (button.dataset.prop === 'coffee' && !coffeeUsed) coffee();
+    if (button.dataset.prop === 'phone' && !phoneUsed) phone(interview);
+  });
+  showSound();
+  panel(rule[0], rule[1] + ' Cinq rendez-vous. Tu peux aussi toucher les objets du bureau.', [
+    ['Ouvrir le guichet', () => { started = true; next(); },'ft-primary']
+  ]);
+  return {
+    update: dt => { if (started) sound.tick(dt, meters.chaos, gain('music')); },
+    pause: () => sound.stop(),
+    destroy: () => { sound.stop(); root.remove(); }
+  };
 }

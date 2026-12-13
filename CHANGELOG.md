@@ -1,3 +1,7 @@
+# 5.20.0 — 13 décembre 2026
+
+- France Travail Simulator : 24 rendez-vous réécrits, trois objectifs de permanence, conséquences et fins selon vos décisions, objets interactifs, animations et bande-son originale.
+
 # 5.19.0 — 13 décembre 2026
 
 - France Travail Simulator : cinq rendez-vous par permanence, six visiteurs, dix-huit situations, un standard et une bannette de dossiers urgents.
