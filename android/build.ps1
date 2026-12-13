@@ -6,6 +6,7 @@ $platform=Join-Path $env:ANDROID_HOME 'platforms/android-36/android.jar'
 if($env:BAGAPLAY_BUILD_TOOLS){$bt=$env:BAGAPLAY_BUILD_TOOLS}
 if($env:BAGAPLAY_ANDROID_JAR){$platform=$env:BAGAPLAY_ANDROID_JAR}
 $app=$PSScriptRoot
+if(Test-Path "$app/assets/www"){Remove-Item -LiteralPath "$app/assets/www" -Recurse -Force}
 New-Item -ItemType Directory -Force "$app/build/classes","$app/assets/www","$taskRoot/outputs" | Out-Null
 Get-ChildItem (Split-Path $app -Parent) -File | Where-Object Extension -In '.js','.css','.html','.png','.svg','.webmanifest' | Copy-Item -Destination "$app/assets/www"
 function Check-Exit([string]$step){if($LASTEXITCODE -ne 0){throw "$step failed"}}

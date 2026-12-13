@@ -1,3 +1,7 @@
+# 5.20.1 — 13 décembre 2026
+
+- Retrait de France Travail Simulator et de BagaWorld.
+
 # 5.20.0 — 13 décembre 2026
 
 - France Travail Simulator : 24 rendez-vous réécrits, trois objectifs de permanence, conséquences et fins selon vos décisions, objets interactifs, animations et bande-son originale.
