@@ -856,3 +856,21 @@ body:has(.install-banner) footer{padding-bottom:120px}
 .bw-easy{color:#2f7a2a}.bw-mid{color:#b8741a}.bw-hard{color:#c0282b}
 .bw-panel.full .bw-qs,.bw-panel.full .bw-craft,.bw-panel.full .bw-jobs,.bw-panel.full .bw-inv,.bw-panel.full .bw-splist{overflow-y:auto}
 .bw-end.pulse{animation:bw-pulse .9s ease-in-out infinite;background:#ff8a3a}
+
+/* France Travail Simulator */
+.ft-game{width:100%;height:100%;max-width:780px;display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden;border:3px solid #183d40;border-radius:16px;background:#21494a;color:#173b3c;font-family:system-ui,sans-serif}
+.ft-strip{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 12px;color:#edebd2;background:#183c3d;font:700 12px/1.3 monospace;letter-spacing:.045em}
+.ft-strip b{color:#ffd47c}
+.ft-room{position:relative;overflow:hidden;background:#adcbbc url(ft-office.png) center 58%/100% 100% no-repeat;isolation:isolate}
+.ft-visitor{position:absolute;inset:8% 15% 23%;background:center bottom/contain no-repeat;image-rendering:pixelated}
+.ft-counter{position:absolute;inset:0;pointer-events:none;background:url(ft-office.png) center 58%/100% 100% no-repeat;clip-path:inset(77% 0 0)}
+.ft-console{position:relative;touch-action:pan-y;overflow:auto;max-height:100%;background:#c9dcd0;border-top:4px solid #173b3c;padding:10px;display:grid;gap:8px}
+.ft-bubble{position:relative;color:#193535;background:#fff9de;border:2px solid #304746;border-radius:4px 13px 13px 13px;padding:9px 13px;box-shadow:2px 3px #98afa1}
+.ft-bubble strong{display:block;color:#9b422e;font:800 12px/1.3 monospace;letter-spacing:.03em}
+.ft-bubble p{margin:5px 0 0;font:600 clamp(14px,3.8vw,18px)/1.32 system-ui,sans-serif}
+.ft-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.ft-actions button{margin:0;min-width:0;min-height:44px;padding:7px;color:#163d40;background:#f4f3df;border:2px solid #365853;box-shadow:0 2px #66877d;border-radius:7px;font:700 14px/1.15 system-ui,sans-serif}
+.ft-actions button:active{transform:translateY(2px);box-shadow:none}
+.ft-actions .ft-primary,.ft-actions button:only-child{grid-column:1/-1;background:#17645e;color:white}
+.ft-actions .ft-link{background:#d6e4da}
+@media (max-height:520px) and (orientation:landscape){.ft-game{max-width:none;grid-template: auto minmax(0,1fr)/minmax(0,1fr) minmax(260px,1fr)}.ft-strip{grid-column:1/-1}.ft-console{align-content:start;border-top:0;border-left:3px solid #173b3c}}

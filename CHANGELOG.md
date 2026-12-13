@@ -1,3 +1,7 @@
+# 5.19.0 — 13 décembre 2026
+
+- France Travail Simulator : cinq rendez-vous par permanence, six visiteurs, dix-huit situations, un standard et une bannette de dossiers urgents.
+
 # 5.18.0 — 17 novembre 2026
 
 - BagaWorld, combats :
